@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-only"""
 import copy, io, json, re, struct, sys, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.49"
+VERSION = "0.51"
 
 # ---- parameter numbers and init kit from the engine sources
 text = (ROOT / "engine/lxr/Inc/Parameters.h").read_text("latin-1")
@@ -404,7 +404,7 @@ assert not names or all([re.sub(r"^Drum_\d_", "", names[i]) for i in parts[v]] =
 TYPES = ["Kicks", "Bass", "Toms", "Percussion", "Synths", "Pads", "Snares", "Claps", "Cymbals", "Hats"]   # as in presets/kinds.py
 for key, value in (("PARTS", parts), ("PARTNAMES", part_names), ("KINDS", PRESETS.get("kinds", [])), ("TYPES", TYPES), ("OWN", OWN), ("START", [int(controls[c]["start"]) for c in PRESETS["controls"]])): code = code.replace(f"/*{key}*/", json.dumps(value, separators=(",", ":")))
 code = code.replace("/*SLOTS*/", json.dumps(slots, separators=(",", ":")))
-code = code.replace("/*MENU*/", json.dumps(PRESETS["presets"], separators=(",", ":"))).replace("/*ROWS*/", json.dumps(rows, separators=(",", ":"))).replace("/*TARGETS*/", json.dumps(targets, separators=(",", ":"))).replace("/*FXTYPE*/", str(P["PAR_FX_TYPE"]))
+code = code.replace("/*MENU*/", json.dumps(PRESETS["presets"], separators=(",", ":"))).replace("/*ROWS*/", json.dumps(rows, separators=(",", ":"))).replace("/*TARGETS*/", json.dumps(targets, separators=(",", ":"))).replace("/*FXTYPE*/", str(P["PAR_FX_TYPE"])).replace("/*FXNAME*/", json.dumps(by_long["FX Effect Type"])).replace("/*INITKIT*/", json.dumps((kit[8:] + [0] * 247)[:247], separators=(",", ":")))
 code = code.replace("/*CONTROLS*/", json.dumps([by_long[c] for c in PRESETS["controls"]], separators=(",", ":"))).replace("/*VALUES*/", ",\n".join(json.dumps(v, separators=(",", ":")) for v in PRESETS["values"]))
 (ROOT / "device/source/dimorph_presets.js").write_text(code)
 js = json.dumps({"patcher": patcher}, indent=1)

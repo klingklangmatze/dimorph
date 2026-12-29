@@ -6,6 +6,7 @@ mgraphics.init();mgraphics.relative_coords=0;mgraphics.autofill=0;
 var ids=[],names=[],kindsOf=[],chosen=0,markA="",markB="",sideNow=1,over=-1,overType=-1,page=0,note="",wipe=null,MORE="More ...";
 var HA=[1,.388,.498],HB=[.235,.69,1];   /* the colors of sound A and sound B */
 function hues(a,b,c,d,e,f){HA=[a,b,c];HB=[d,e,f];mgraphics.redraw();}
+function isDoor(id){return id==="add"||id==="lxr";}   /* these open a folder and are no sounds */
 function theme(id,f){try{var c=max.getcolor(id);if(c&&c.length>=4&&c[3]>0)return c;}catch(e){}return f;}
 function items(first){var a=arrayfromargs(arguments),i;if(first===0){ids=[];names=[];page=0;}for(i=1;i+1<a.length;i+=2){ids[first+(i-1)/2]=String(a[i]);names[first+(i-1)/2]=String(a[i+1]);}mgraphics.redraw();}
 function types(n){kindsOf=arrayfromargs(arguments).slice(1);chosen=n;mgraphics.redraw();}
@@ -52,7 +53,14 @@ function cols(){return paged()?most():Math.max(Math.min(most(),big()?6:8),Math.c
 function at(x,y){var w=(wide()-leftEdge())/cols(),r=rows(),n;x-=leftEdge();n=Math.floor(x/w)*r+Math.floor(y/(high()/r));return x>=0&&y>=0&&y<high()&&Math.floor(x/w)<cols()&&n<fieldCount()?n:-1;}
 function typeAt(x,y){var n=Math.floor(y/(high()/rows()));return kindsOf.length&&x>=0&&x<leftEdge()-4&&n>=0&&n<kindsOf.length?n:-1;}
 function color(c,a){mgraphics.set_source_rgba(c[0],c[1],c[2],a);}
-function word(t,x,y,w,h){var f=big()?11:9.5,m;mgraphics.set_font_size(f);m=mgraphics.text_measure(t)[0];if(m>w-7){f*=(w-7)/m;mgraphics.set_font_size(f);}mgraphics.move_to(x+4,y+h/2+f*.36);mgraphics.show_text(t);}
+/* a mark at the end, such as [imported], is smaller than the name */
+function word(t,x,y,w,h){
+ var f=big()?11:9.5,p=/^(.*\S)( \[[^\]]*\])$/.exec(t),a=p?p[1]:t,b=p?p[2]:"",S=.72,m,n=0;
+ mgraphics.set_font_size(f);m=mgraphics.text_measure(a)[0];if(b){mgraphics.set_font_size(f*S);n=mgraphics.text_measure(b)[0];}
+ if(m+n>w-7){f*=(w-7)/(m+n);m*=(w-7)/(m+n);}
+ mgraphics.set_font_size(f);mgraphics.move_to(x+4,y+h/2+f*.36);mgraphics.show_text(a);
+ if(b){mgraphics.set_font_size(f*S);mgraphics.move_to(x+4+m,y+h/2+f*.36);mgraphics.show_text(b);}
+}
 function paint(){
  var r=rows(),e=leftEdge(),w=(wide()-e)/cols(),h=high()/r,fg=theme("live_control_fg",[.85,.85,.85,1]),A=HA,B=HB,i,k,x,y,t,isA,isB,n=shown();
  mgraphics.select_font_face("Ableton Sans Medium");
@@ -68,7 +76,7 @@ function paint(){
    mgraphics.rectangle(x+1,y+.5,w-3,h-1);mgraphics.fill();
    if(isA&&isB){color(B,1);mgraphics.rectangle(x+w/2,y+.5,w/2-2,h-1);mgraphics.fill();}
   }
-  if(isA||isB)color([0,0,0],1);else color(fg,i<n&&ids[k]!=="add"?.92:.6);
+  if(isA||isB)color([0,0,0],1);else color(fg,i<n&&!isDoor(ids[k])?.92:.6);
   word(t,x,y,w,h);
  }
  if(note){   /* an answer to a button, for a few seconds */
@@ -80,7 +88,7 @@ var clicked=0,closing=null;
 function close(){outlet(0,"accept");}   /* later, when the mouse button is up: else the second click would also hit the dial that appears under it */
 function ondblclick(x,y,button,cmd,shift){
  var n=picking?-1:at(x,y);
- if(n>=0&&n<shown()){if(ids[(paged()?page*room():0)+n]!=="add"){if(!closing)closing=new Task(close,this);closing.cancel();closing.schedule(300);}}
+ if(n>=0&&n<shown()){if(!isDoor(ids[(paged()?page*room():0)+n])){if(!closing)closing=new Task(close,this);closing.cancel();closing.schedule(300);}}
  else if(new Date().getTime()-clicked>40)onclick(x,y,button,cmd,shift);
 }
 function onclick(x,y,button,cmd,shift){
@@ -95,7 +103,7 @@ function onclick(x,y,button,cmd,shift){
 function step(dx,dy,inWindow){
  var last=ids.length-1,r=rows(),n=ids.indexOf(sideNow===2?markB:markA),to;
  if((box.varname==="TWX_BrowserWindow")!==(inWindow===1)||last<0)return;
- if(ids[last]==="add")last--;
+ if(isDoor(ids[last]))last--;
  if(n<0)to=paged()?page*room():0;else{to=n+dy+dx*r;if(to<0||to>last){if(dx)return;to=n;}}
  if(to>last||to===n)return;
  if(paged())page=Math.floor(to/room());over=-1;mgraphics.redraw();outlet(0,"pick",ids[to]);

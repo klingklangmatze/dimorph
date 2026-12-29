@@ -1,0 +1,24 @@
+// Writes own kits as files for the LXR-02 into a real folder, reads them back.   node test_export.js     SPDX-License-Identifier: GPL-3.0-only
+const fs = require("fs"), vm = require("vm"), os = require("os"), path = require("path"), root = path.join(__dirname, "../../"), dir = fs.mkdtempSync(os.tmpdir() + "/lxr");
+let bad = 0, said = "", opened = 0; const is = (w, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log("FAIL", w, JSON.stringify(a).slice(0, 300), "expected", JSON.stringify(b).slice(0, 300)); } };
+class File { constructor(p, how) { this.p = p; this.w = how === "write"; this.isopen = this.w ? fs.existsSync(path.dirname(p)) : fs.existsSync(p); this.d = this.isopen && fs.existsSync(p) ? [...fs.readFileSync(p)] : []; this.position = 0; } get eof() { return this.d.length; } set eof(n) { this.d.length = n; } readbytes(n) { const b = this.d.slice(this.position, this.position + n); this.position += b.length; return b; } writebytes(b) { if (b.length > 64 || b.some(x => !Number.isInteger(x) || x < 0 || x > 255)) throw "bytes"; this.d.splice(this.position, b.length, ...b); this.position += b.length; } readstring() { return ""; } close() { if (this.w) fs.writeFileSync(this.p, Buffer.from(this.d)); } }
+class Folder { constructor(p) { this.l = fs.readdirSync(p); this.p = p; this.i = 0; } get end() { return this.i >= this.l.length; } get filename() { return this.l[this.i]; } get filetype() { return "????"; } next() { this.i++; } close() {} }
+const ctx = { patcher: { apply() {}, getnamed: () => null }, post() {}, Global: function () {}, arrayfromargs: x => Array.from(x), Task: class { schedule() {} cancel() {} }, File, Folder, outlet: (n, a, b) => { if (n === 4 && a === "say") said = b; if (n === 0 && a === "open") opened++; } };
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(root + "device/source/dimorph_presets.js", "utf8"), ctx); const run = s => vm.runInContext(s, ctx);
+const files = () => fs.readdirSync(dir).filter(f => /SND$/.test(f)).sort(), names = ["Mein Kit", "Ä/ö: Test lang", "ab", ""]; ctx.names = names;
+run("readUser = function () {}; user.kits = names.map(function (n, i) { return { n: n, v: kits[i * 40] }; });");
+fs.writeFileSync(dir + "/01-OLD.SND", "someone else's kit"); fs.writeFileSync(dir + "/02-X.PAT", "p");
+ctx.choose(1, "lxr"); is("asks for a folder", opened, 1); ctx.folder(dir + "/"); is("said", said, "4 kits written for the LXR-02");
+is("names", files(), ["00-MEIN_.SND", "01-OLD.SND", "02-_O__T.SND".replace("_O__T", "___TE"), "03-AB___.SND", "04-DIMOR.SND"]); is("other file untouched", fs.readFileSync(dir + "/01-OLD.SND", "latin1"), "someone else's kit");
+const one = fs.readFileSync(dir + "/00-MEIN_.SND"); is("size and name", [one.length, one.toString("latin1", 0, 8)], [255, "Mein Kit"]);
+ctx.choose(1, "lxr"); ctx.folder(dir); is("not twice", [said, files().length], ["0 kits written for the LXR-02, 4 already there", 5]);
+// back again: everything but what makes up for the filter is the same
+run("tabNow = 1"); const free = /(Filter Drive|Mix Drive|Mix Volume|Snare Osc Mix|Transient Volume|LFO Target|LFO Voice|Velocity Target)$/; let n = 0; const long = JSON.parse(fs.readFileSync(root + "presets/presets.json")), type = long.controls.indexOf("FX Effect Type");
+const rows = run("rows"), controls = run("controls"), targets = run("targets"), start = run("initial");
+run("kits").slice(0, 182).forEach((k, i) => { ctx.bytes = null; ctx.k = k; const b = run("bytes = toFile(k, 'Test')"); is("length", [b.length, b.every(x => Number.isInteger(x) && x >= 0 && x < 256)], [255, true]); fs.writeFileSync(dir + "/t.bin", Buffer.from(b)); const v = ctx.values(dir + "/t.bin");
+  controls.forEach((c, j) => { const r = rows.find(r => r[0] === c), name = long.controls[j]; if (!r || r[1] === "fx" && r[2] !== k[type]) return;
+    if (/(LFO|Velocity) Target$/.test(name)) { const own = r[1] === "lt" ? k[controls.indexOf(rows.find(q => q[1] === "lv" && q[2] === r[2])[0])] : r[3]; if (k[j] && !targets.some(t => t[1] === k[j] && (t[0] === own || t[0] < 0))) return is("no such target on the LXR", v[c], 0); n++; return is(i + " " + name, v[c], k[j]); }
+    if (/LFO Voice$/.test(name)) { if (v[c.replace("Voice", "Target")] > 0 && v[c.replace("Voice", "Target")] < 33) is(i + " " + name, v[c], k[j]); return; }
+    if (free.test(name)) return; n++; is(i + " " + name, v[c], k[j]); }); });
+for (let i = 0; i < 64; i++) if (!files().some(f => f.startsWith(String(i).padStart(2, "0")))) fs.writeFileSync(dir + "/" + String(i).padStart(2, "0") + "-INITK.SND", "x"); run("user.kits.push({ n: 'Neu', v: kits[7] })"); ctx.choose(1, "lxr"); ctx.folder(dir); is("full", said, "0 kits written for the LXR-02, 4 already there, no free number for 1");
+fs.rmSync(dir, { recursive: true }); console.log(bad ? "FAIL export " + bad : "PASS export: " + n + " values come back"); process.exitCode = bad ? 1 : 0;

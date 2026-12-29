@@ -1,7 +1,7 @@
 /* The short manual and the credits. Click on the left: another chapter.   in: themechanged   out: nothing   SPDX-License-Identifier: GPL-3.0-only */
 autowatch=0;inlets=1;outlets=1;
 mgraphics.init();mgraphics.relative_coords=0;mgraphics.autofill=0;
-var VERSION="0.49",EDGE=84,LINE=12,now=0,over=-1;
+var VERSION="0.51",EDGE=84,LINE=12,now=0,over=-1;
 var LINKS=["github.com/klingklangmatze/dimorph","www.gnu.org/licenses/gpl-3.0","github.com/erica-synths/lxr-desktop-app"],spots=[];   /* a click opens them */
 /* chapter: title, then pairs of a key word and its text; "|" starts the second column */
 var book=[
@@ -21,6 +21,7 @@ var book=[
  "Headphones","Play a single sound when it is clicked.",
  "Save as","Type a name first. Saves a whole kit, or on the Sounds tabs only the open voice.",
  "Rename, Delete","Click one of your own entries first.",
+ "LXR export","At the end of User Kits: writes them as files for the LXR-02 into a folder.",
  "Color fields","Choose the colors of A and B. Shift-click: standard."],
 ["Morph",
  "Fader","Goes from sound A to sound B. In a new device both are Init.",

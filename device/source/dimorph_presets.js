@@ -516,13 +516,13 @@ function showList() {
 		for (i = 0; i < menu.length; i++) l.push("k" + (i + 1), menu[i]);
 		for (i = 0; i < added.length; i++) l.push("f" + (i + 1), added[i]);
 		l.push("add", "+ LXR kits ...");
-	} else if (tabNow === 1) for (i = 0; i < user.kits.length; i++) l.push("u" + i, user.kits[i].n);
+	} else if (tabNow === 1) { for (i = 0; i < user.kits.length; i++) l.push("u" + i, user.kits[i].n); if (l.length) l.push("lxr", "LXR export ..."); }
 	else if (tabNow === 2) {
 		for (i = 0; i < kits.length + added.length; i++) {
 			k = i < kits.length ? kinds[i] : "033689";
 			for (v = 0; v < 6; v++) if (Number(k.charAt(v)) === typeNow) {
 				n = i < kits.length ? menu[i] : added[i - kits.length];
-				l.push("s" + i + "_" + v, n + ((v === 1 && k.charAt(2) === k.charAt(1)) ? " 1" : (v === 2 && k.charAt(2) === k.charAt(1)) ? " 2" : ""));
+				l.push("s" + i + "_" + v, ((v === 1 || v === 2) && k.charAt(2) === k.charAt(1)) ? n.replace(/( \[[^\]]*\])?$/, " " + v + "$1") : n);
 			}
 		}
 	} else for (i = 0; i < user.sounds.length; i++) { u = user.sounds[i]; if (!groupNow || u.g === groupNow - 1) l.push("v" + i, u.n); }
@@ -625,7 +625,7 @@ function pickother(id) { claim(); choose(3 - sideNow, String(id)); if (trial) tr
 function choose(at, id) {
 	var k = id.charAt(0), n = Number(id.slice(1)), l;
 	noRename(); armed = ""; last = id;
-	if (id === "add") { asksUser = false; outlet(0, "open"); return; }
+	if (id === "add" || id === "lxr") { asksUser = false; asksExport = id === "lxr"; if (asksExport) say("Choose a folder for the LXR files, best an empty one"); outlet(0, "open"); return; }
 	if (k === "s" || k === "v") { single(at, id); return; }
 	if (k === "f") { l = fromFile(n); fromFolder[id] = l; } else l = listOf(id);
 	if (!l) return;
@@ -838,7 +838,7 @@ function save() {
 	if (at < 0) { at = all.length; all.push(o); m = "Saved: "; } else { all[at] = o; m = "Replaced: "; }
 	if (!writeUser()) {
 		readUser(); if (at === all.length - 1 && m === "Saved: ") all.pop();
-		waiting = name; asksUser = true; say("Please choose a folder for your sounds"); outlet(0, "open"); return;
+		waiting = name; asksUser = true; asksExport = false; say("Please choose a folder for your sounds"); outlet(0, "open"); return;
 	}
 	if (single) { tabNow = 3; groupNow = 0; if (sideNow === 1) soundA = "v" + at; else soundB = "v" + at; } else { tabNow = 1; if (sideNow === 1) idA = "u" + at; else idB = "u" + at; }
 	showList(); last = (single ? "v" : "u") + at; say(m + name);
@@ -963,6 +963,72 @@ function values(path) {
 	}
 	return all;
 }
+/* ---- own kits as files for the LXR-02: 8 letters and the values of all parameters, the other way round than values() */
+var START = [0,0,0,0,1,0,4,0,31,63,41,63,58,63,45,64,127,63,50,63,0,0,0,0,0,0,0,127,61,0,0,0,0,56,127,127,127,127,127,127,127,68,104,0,0,0,0,0,0,0,21,0,13,0,3,0,10,0,107,0,5,17,46,11,4,10,0,6,0,0,26,93,7,14,44,14,127,81,22,10,14,15,0,0,0,0,0,0,127,127,127,127,127,127,63,63,63,0,0,63,63,63,63,63,63,63,63,63,127,127,127,127,127,127,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], asksExport = false;
+function toFile(list, name) {
+	var all = {}, b = [], raw = START.slice(0), i, j, r, v, f, m, d, k, q, own, voiceOf = {};
+	for (i = 0; i < controls.length; i++) all[controls[i]] = list[i];
+	/* the LXR gets quieter with a filter whose drive is low: more drive and volume after it. If there is no room for that, more drive in the filter */
+	for (i = 0; i < filters.length; i++) {
+		f = filters[i]; if (all[f[0]] === 7) continue;
+		for (;; all[f[1]]++) {
+			d = all[f[1]] / 127; m = 1 / (0.4 + 6 * d * d); if (m <= 1) break;
+			if (i > 2) {
+				q = m; k = all[f[5]];
+				if (i === 3 && k < 127) { d = k / 127; k = d / (1 - d) * m; k = k / (1 + k); q = (1 - d) / (1 - k); k = Math.round(127 * k); }
+				if (Math.round(all[f[3]] * q) > 127) continue;
+				if (i === 3) all[f[5]] = k;
+				all[f[3]] = Math.round(all[f[3]] * q); if (all[f[6]] > 0) all[f[7]] = Math.round(all[f[7]] / q);
+			} else {
+				d = shapeOf(all[f[2]]); k = Math.min(shapeOf(127), Math.max(0, d * m)); k = 127 * (k / (2 + k) + 0.0078125);
+				k = Math.max(all[f[2]], Math.min(127, Math.round(k))); q = m * (1 + d) / (1 + shapeOf(k));
+				if (Math.round(all[f[3]] * q) > 127) continue;
+				all[f[3]] = Math.round(all[f[3]] * q); all[f[2]] = k;
+			}
+			break;
+		}
+	}
+	for (i = 0; i < rows.length; i++) {
+		r = rows[i]; v = all[r[0]]; if (v === undefined) v = r[6];
+		if (r[1] === "p") raw[r[2]] = Math.max(0, Math.min(127, v + r[3]));
+		else if (r[1] === "out") raw[r[2]] = v ? 6 : 0;
+		else if (r[1] === "fx") { if (all["FX_Effect_Type"] === r[2]) raw[r[3]] = v; }
+		else if (r[1] === "lv") voiceOf[r[2]] = v;
+	}
+	for (i = 0; i < rows.length; i++) {
+		r = rows[i]; if (r[1] !== "lt" && r[1] !== "vt") continue;
+		v = all[r[0]]; own = r[1] === "lt" ? voiceOf[r[2]] : r[3]; k = 0;
+		for (j = 1; j < targets.length && v > 0 && !k; j++) if (targets[j][1] === v && (targets[j][0] === own || targets[j][0] < 0)) k = j;
+		raw[r[2]] = k; if (r[1] === "lt") raw[r[2] - 6] = own + 1;   /* the voice that the LFO goes to, 1 to 6 */
+	}
+	name = (name.replace(/[^ -~]/g, "") + "        ").slice(0, 8); if (/^ *$/.test(name)) name = "Dimorph ";
+	for (i = 0; i < 8; i++) b.push(name.charCodeAt(i));
+	return b.concat(raw);
+}
+function writeBytes(path, b) {
+	var f = new File(path, "write", "TEXT"), i, c;
+	if (!f.isopen) return false;
+	f.eof = 0; f.position = 0;
+	for (i = 0; i < b.length; i += 64) f.writebytes(b.slice(i, i + 64));
+	f.close(); c = readKit(path); return !!c && c.join() === b.join();
+}
+/* the LXR finds a kit by the number at the start of the file, 00 to 63. Files that are there stay; a kit that is already there is not written again */
+function exportKits(path) {
+	var f = new Folder(path), names = [], used = {}, there = {}, i, b, n = 0, at, m, count = 0, left = 0;
+	while (!f.end && n++ < 5000) { if (/^\d\d-.*\.snd$/i.test(f.filename)) names.push(f.filename); f.next(); }
+	f.close();
+	for (i = 0; i < names.length; i++) { used[Number(names[i].slice(0, 2))] = 1; b = readKit(path + "/" + names[i]); if (b) there[b.join()] = 1; }
+	readUser(); at = 0; n = 0;
+	for (i = 0; i < user.kits.length; i++) {
+		b = toFile(user.kits[i].v, user.kits[i].n); if (there[b.join()]) { n++; continue; }
+		while (used[at]) at++;
+		if (at > 63) { left++; continue; }
+		m = String.fromCharCode.apply(null, b.slice(0, 5)).toUpperCase().replace(/[^A-Z0-9!#$%&()@^_`{}~-]/g, "_");
+		if (!writeBytes(path + "/" + (at < 10 ? "0" : "") + at + "-" + m + ".SND", b)) { say("Could not write in this folder"); return; }
+		used[at] = 1; there[b.join()] = 1; count++;
+	}
+	say(count + (count === 1 ? " kit" : " kits") + " written for the LXR-02" + (n ? ", " + n + " already there" : "") + (left ? ", no free number for " + left : ""));
+}
 function shapeOf(drive) { var s = drive / 127 - 0.0078125; return 2 * s / (1 - s); }
 function scan(path, depth) {
 	var f = new Folder(path), sub = [], n = 0, i;
@@ -996,22 +1062,21 @@ function takeIn(path) {
 	return n.kits ? n.kits + n.sounds : -n.sounds;
 }
 function folder(path) {
+	if (asksExport) { asksExport = false; exportKits(String(path).replace(/\/+$/, "")); return; }
 	if (asksUser) { asksUser = false; byHand = true; userDir = String(path).replace(/\/+$/, ""); outlet(5, "userdir", userDir); save(waiting); return; }
-	var found, i, b, name, parts, several = {}, count = 0, labels = [], mine = takeIn(String(path).replace(/\/+$/, ""));
+	var found, i, b, name, key, seen = {}, taken = {}, mine = takeIn(String(path).replace(/\/+$/, ""));
 	files = [];
 	scan(String(path).replace(/\/+$/, ""), 4);
-	files.sort(); found = files; files = [];
+	files.sort(); found = files; files = []; added = [];
 	for (i = 0; i < found.length && files.length < 1000; i++) {
 		b = readKit(found[i]);
 		if (!b) continue;
 		name = String.fromCharCode.apply(null, b.slice(0, 8)).replace(/[^ -~]/g, "").replace(/ +$/, "");
 		if (name === "" || name === "Initkit" || name === "Empty") continue;
-		parts = found[i].split("/");
-		labels.push([parts[parts.length - 2], name]); files.push(found[i]);
-		if (!several[parts[parts.length - 2]]) { several[parts[parts.length - 2]] = 1; count++; }
+		key = "k" + b.join(); if (seen[key]) continue; seen[key] = 1;   /* the same kit in two folders */
+		key = "n" + name; taken[key] = (taken[key] || 0) + 1; if (taken[key] > 1) name += " " + taken[key];
+		files.push(found[i]); added.push(name + " [imported]");
 	}
-	added = [];
-	for (i = 0; i < labels.length; i++) added.push(count > 1 ? labels[i][0] + " / " + labels[i][1] : labels[i][1]);
 	if (mine && !files.length) { tabNow = mine > 0 ? 1 : 3; showList(); say("Your own: " + Math.abs(mine) + " added"); return; }
 	tabNow = 0; showList(); say(files.length + " kits found");
 	post("Dimorph: " + files.length + " kits found\n");
